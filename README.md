@@ -1,40 +1,36 @@
 # Kodlix GD70 Hackintosh · macOS Tahoe
 
-EFI OpenCore 1.0.8 per provare l’installer di **macOS Tahoe 26.7.2 (25G332)** sul mini PC Kodlix GD70. Il risultato verificato sul GD70 è l’accesso alle Utility dell’installer con tastiera e mouse USB funzionanti. L’installazione completa, l’Ethernet e l’accelerazione grafica restano da verificare.
+Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (25G332)** on a Kodlix GD70. The installer and desktop booted successfully, and the machine later booted from its internal NVMe without the installer USB. Graphics acceleration worked in an initial Metal compute test, but later GPU hangs and wake failures make this an experimental setup.
 
-## Hardware di riferimento
+## Hardware and results
 
-| Componente | Riferimento |
+| Component | Hardware and observed result |
 | --- | --- |
-| Mini PC e firmware | Kodlix GD70, scheda Shenzhen Meigao AHBTB, AMI 1.03 |
-| CPU | Intel Core i7-12650H, 6 P-core e 4 E-core |
-| Grafica integrata | Intel UHD Alder Lake-P GT1, `8086:46A3` rev. 0C |
-| USB | Intel XHCI, `8086:51ED` |
-| Ethernet | Intel I226‑V, `8086:125C` rev. 04 |
-| Disco di destinazione del progetto | Kingston NVMe interno da 1 TB |
+| Mini PC | Kodlix GD70, Shenzhen Meigao AHBTB board, AMI 1.03 firmware |
+| CPU | Intel Core i7-12650H, 6 P-cores and 4 E-cores |
+| Storage | Booted Tahoe from the internal 1 TB Kingston NVMe using its EFI system partition |
+| USB | Intel XHCI `8086:51ED`. Keyboard and mouse worked after updating the USB map. Physical USB 2 and SuperSpeed port coverage is still incomplete. |
+| Graphics | Intel UHD Alder Lake-P GT1 `8086:46A3` rev. 0C. Metal 2 and a successful compute test with WhateverXe 0.8.7 and Graphics 0.4.6. A later compute test hung, and macOS logged a GPU reset. |
+| Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. HDMI 4K/60 and DisplayPort remain unverified. |
+| Ethernet | Intel I226-V `8086:125C` rev. 04. AppleIGC 1.8.1 appeared in a wake panic and was disabled for follow-up testing. |
+| Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
+| Bluetooth | MT7921 internal USB `0e8d:7961` on HS06. The controller returned after a cold power cycle, but enumeration was intermittent and AirportMtkBtPatcher 2.4.2 appeared in a later panic. Stable pairing and use remain unverified. |
+| Sleep and wake | HDMI sometimes failed to regain signal after display-only sleep. Wake failures also occurred with AppleIGC disabled. System sleep and automatic display sleep were disabled during testing. |
+| Audio | Playback and input remain unverified. |
 
-## Contenuto della EFI
+See the [test notes](docs/test-notes.md) for graphics settings, the USB boot investigation, and recovery steps.
 
-- [EFI](EFI/) è la cartella da copiare nella partizione EFI di una chiavetta con l’installer completo di Tahoe.
-- [config.plist](EFI/OC/config.plist) contiene la mappa USB del GD70 e abilita AppleIGC 1.8.1 con il parametro documentato `e1000=0`. L’iniezione del driver è limitata a Tahoe e versioni successive del kernel.
-- [config-senza-ethernet.plist](EFI/OC/config-senza-ethernet.plist) è il profilo che ha raggiunto le Utility con USB funzionante. Per riprodurre quel test, usalo al posto di `config.plist` sulla chiavetta. La mappa USB è la stessa per entrambi i profili.
-- [SHA256SUMS](SHA256SUMS) permette di controllare la copia dei file EFI con `shasum -a 256 -c SHA256SUMS` dalla radice del repository.
+## Installer EFI
 
-## Prova dalla chiavetta
+The [EFI directory](EFI/) contains the original installer configuration. It provides the baseline for reproducing the installer boot. The later desktop experiments are documented in the test notes.
 
-1. Crea la chiavetta con l’installer completo di Tahoe 26.7.2. Copia la cartella `EFI` nella partizione EFI della chiavetta.
-2. Avvia il GD70 in modalità UEFI con Secure Boot disabilitato. Nel menu di avvio seleziona la chiavetta, quindi **Install macOS Tahoe** nel menu OpenCore.
-3. Prova tastiera e mouse USB. Per la versione con AppleIGC, collega il cavo prima dell’avvio e usa `route -n get default` nel Terminale delle Utility per verificare la rotta di rete.
-4. In Utility Disco identifica l’NVMe interno da 1 TB per modello e capacità. Se contiene ancora Ubuntu, conserva i dati prima di qualsiasi inizializzazione. Il SATA è escluso da questo progetto.
+1. Prepare a USB drive with the full Tahoe installer. Verify the USB's EFI system partition and copy the `EFI` directory to it.
+2. To reproduce the first successful installer test, copy `EFI/OC/config-senza-ethernet.plist` over `EFI/OC/config.plist` **on the USB**. The repository's default `config.plist` enables AppleIGC 1.8.1 with `e1000=0`. Use the no-Ethernet variant as the baseline given the wake panic.
+3. Boot the USB in UEFI mode with firmware Secure Boot disabled, select **Install macOS Tahoe** in OpenCore, and check USB keyboard and mouse in macOS Utilities. Verify the target disk by model and capacity before making installation changes.
+4. Keep the known-good USB for recovery. Once the installed system reaches the desktop, back up the internal NVMe's EFI system partition before copying the working OpenCore EFI there. Preserve any existing bootloaders. Shut down, remove the USB, and verify that the internal NVMe boots independently.
 
-## Come siamo arrivati qui
+The configuration uses `MacBookPro16,2` and placeholder SMBIOS identifiers. Generate your own identifiers locally before signing in to Apple services and keep them out of Git. Verify the original repository files with `shasum -a 256 -c SHA256SUMS`.
 
-Le EFI costruite per il GD70 si fermavano inizialmente a `EXITBS:START`. Dopo alcune modifiche il kernel è arrivato fino alla riga `CoreAnalyticsHub start completed`. Anche il tentativo con Clover ha mostrato la stessa ultima riga, senza un log che confermasse il bootloader utilizzato.
+## Credits
 
-Il primo avvio fino alle Utility è arrivato con **l’intera EFI di installazione del Victus**. La mappa del portatile lasciava fuori diverse porte USB 2.0 del GD70. Abbiamo quindi modificato solo `UTBMap.kext`, abilitando `HS01–HS12` e mantenendo `SS01–SS02` del profilo precedente. Dopo questa modifica, tastiera e mouse hanno funzionato. È una mappa provvisoria da verificare porta per porta.
-
-## Provenienza e crediti
-
-La base è il [profilo di installazione dell’HP Victus 15-fa0xxx al commit d8dd5d59](https://github.com/TrDiTu/Hackintosh-victus-15-fa0xxx-i7-12650H/tree/d8dd5d59f6eefdc461e4fce7b63cfe5737ae2d86/EFI), scelto per CPU, iGPU e controller USB condivisi. Il repository include i componenti usati dal suo profilo di installazione e [WhateverGreen 1.7.1](https://github.com/acidanthera/WhateverGreen/releases/tag/1.7.1), necessario per quel profilo. Le versioni e le fonti originali sono nelle [note dell’autore](https://github.com/TrDiTu/Hackintosh-victus-15-fa0xxx-i7-12650H/blob/d8dd5d59f6eefdc461e4fce7b63cfe5737ae2d86/docs/SOURCES.md). La variante Ethernet usa [AppleIGC 1.8.1 di dr0pmead](https://github.com/dr0pmead/AppleIGC/releases/tag/v1.8.1). I componenti di terzi mantengono le rispettive licenze.
-
-I valori SMBIOS sono segnaposto. Usa identificativi tuoi prima di accedere ai servizi Apple e tienili fuori da Git. Prima di rendere pubblico il repository, verifica le condizioni di ridistribuzione dei singoli componenti inclusi.
+The starting point was the [HP Victus 15-fa0xxx installer EFI at commit d8dd5d59](https://github.com/TrDiTu/Hackintosh-victus-15-fa0xxx-i7-12650H/tree/d8dd5d59f6eefdc461e4fce7b63cfe5737ae2d86/EFI). The [Victus source manifest](https://github.com/TrDiTu/Hackintosh-victus-15-fa0xxx-i7-12650H/blob/d8dd5d59f6eefdc461e4fce7b63cfe5737ae2d86/docs/SOURCES.md) identifies the original component releases. The installer profile also uses [WhateverGreen 1.7.1](https://github.com/acidanthera/WhateverGreen/releases/tag/1.7.1) and optionally [AppleIGC 1.8.1](https://github.com/dr0pmead/AppleIGC/releases/tag/v1.8.1). Third-party components retain their upstream licensing terms.
