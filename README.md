@@ -11,7 +11,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Storage | Booted Tahoe from the internal 1 TB Kingston NVMe using its EFI system partition |
 | USB | Intel XHCI `8086:51ED`. Keyboard and mouse worked after updating the USB map. Physical USB 2 and SuperSpeed port coverage is still incomplete. |
 | Graphics | Intel UHD Alder Lake-P GT1 `8086:46A3` rev. 0C. Metal 2 and a successful compute test with WhateverXe 0.8.7 and Graphics 0.4.6. A later compute test hung, and macOS logged a GPU reset. |
-| Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. HDMI 4K/60 and DisplayPort remain unverified. |
+| Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. DisplayPort later displayed 3840 × 2160 with zero Metal devices in that session. Refresh rate and wake remain unverified. |
 | Ethernet | Intel I226-V `8086:125C` rev. 04. AppleIGC 1.8.1 appeared in a wake panic and was disabled for follow-up testing. |
 | Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
 | Bluetooth | MT7921 internal USB `0e8d:7961` on HS06. The controller returned after a cold power cycle, but enumeration was intermittent and AirportMtkBtPatcher 2.4.2 appeared in a later panic. Stable pairing and use remain unverified. |

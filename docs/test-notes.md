@@ -27,6 +27,8 @@ Keep the recovery USB and prepare a system rollback before installing the Graphi
 - HDMI resumed after roughly 3 seconds of display-only sleep. After roughly 79 seconds it stayed at “No signal,” even though macOS logged the display waking and the machine had not entered system sleep. DisplayPort wake behavior is still unverified.
 - During diagnosis, both automatic display sleep and system sleep were disabled. This avoided triggering those paths during normal use and did not establish reliable wake behavior.
 
+On December 4, the monitor was connected over DisplayPort and macOS reported 3840 × 2160. CoreGraphics did not supply a refresh rate for the active mode. WhateverXe 0.8.7 was loaded, but the system reported 31 MB of VRAM and Metal enumerated zero devices. This confirms 4K video output for that session. DisplayPort refresh rate, hardware acceleration and wake still need validation.
+
 ## Networking and Bluetooth
 
 The [AirportMtkWlan 2.4.2](https://github.com/Arxusion/AirportMtkWlan/releases/tag/v2.4.2) Wi-Fi driver provided working connectivity on the stock MediaTek MT7921. Wi-Fi was the default interface when AppleIGC 1.8.1 was disabled to investigate a wake panic. A later hang still occurred without AppleIGC.
