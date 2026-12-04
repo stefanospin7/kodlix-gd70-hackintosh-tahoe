@@ -15,7 +15,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Ethernet | Intel I226-V `8086:125C` rev. 04. AppleIGC 1.8.1 appeared in a wake panic and was disabled for follow-up testing. |
 | Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
 | Bluetooth | MT7921 internal USB `0e8d:7961` on HS06. The controller returned after a cold power cycle, but enumeration was intermittent and AirportMtkBtPatcher 2.4.2 appeared in a later panic. Stable pairing and use remain unverified. |
-| Sleep and wake | HDMI sometimes failed to regain signal after display-only sleep. Wake failures also occurred with AppleIGC disabled. A later display-only wake over DisplayPort succeeded after more than two minutes. System sleep and automatic display sleep remained disabled during that test. |
+| Sleep and wake | HDMI sometimes failed to regain signal after display-only sleep. Wake failures also occurred with AppleIGC disabled. Display-only wake over DisplayPort succeeded after more than two minutes. A subsequent system-sleep test reached a logged wake but the screen stayed black and required a manual reboot. Automatic system sleep remains disabled. |
 | Audio | Playback and input remain unverified. |
 
 See the [test notes](docs/test-notes.md) for graphics settings, the USB boot investigation, and recovery steps.
