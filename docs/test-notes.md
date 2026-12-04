@@ -53,3 +53,11 @@ The internal MediaTek Bluetooth controller intermittently disappeared from USB, 
 In the working configuration, Lilu loads before BlueToolFixup and RTLBluetoothFirmware. AirportMtkBtFw and AirportMtkBtPatcher are disabled, while AirportMtkWlan stays enabled for Wi-Fi. The Bluetooth dongle is connected to a mapped USB 2 port.
 
 The `MacBookPro16,2` SMBIOS initially selected UART and Bluetooth repeatedly restarted. Keeping `bt-transport-override=0` in OpenCore boot arguments selected USB. Following the BlueToolFixup NVRAM guidance, `bluetoothExternalDongleFailed` is set to Data `00` and `bluetoothInternalControllerInfo` to 14 zero bytes under the Apple boot GUID, with the old values cleared via OpenCore NVRAM Delete before Add. The MediaTek-specific `bt_pcie_srs=1` argument was removed. Back up your EFI before changing Bluetooth configuration. [BlueToolFixup NVRAM guidance](https://github.com/acidanthera/BrcmPatchRAM#bluetoolfixupkext)
+
+## Analog audio
+
+On Tahoe 26.7.2 the built-in HDA controller is Intel `8086:51c8`. macOS did not initially show an audio device. [VoodooHDA 3.7.1 alpha](https://github.com/CloverHackyColor/VoodooHDA/releases/tag/v3.7.1-alpha) was injected through OpenCore. After reboot, macOS identified a Realtek ALC269 headphone output and the user confirmed playback through the physical jack. The system also lists digital and analog microphone inputs, but recording has not been tested.
+
+The tested release is `VoodooHDA-v3.7.1-RELEASE-alpha-d9e642d.zip`, SHA-256 `1182eb3039268a36525d6eb64d906f0e03cba50a6246d2b0557aaf20fb5b0fa4`. Its bundle is `VoodooHDA_BL.kext` and its executable is `Contents/MacOS/VoodooHDA_BL`. It matches the GD70 audio controller through the firmware's `HDAS` compatible name. The OpenCore Kernel Add entry is enabled for `x86_64` with `MinKernel=25.0.0`. The current EFI has no enabled AppleALC or other VoodooHDA entry.
+
+This is an alpha driver and the codec revision has not been independently confirmed. Keep a working EFI backup for recovery and verify the headphone jack, microphone and audio quality on your own hardware. The repository's installer EFI predates this audio configuration. [VoodooHDA project](https://github.com/CloverHackyColor/VoodooHDA)

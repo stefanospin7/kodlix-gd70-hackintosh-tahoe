@@ -16,7 +16,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
 | Bluetooth | TP-Link UB500 `2357:0604` with RTLBluetoothFirmware and BlueToolFixup. Firmware upload and an active Bluetooth connection were verified. The internal MT7921 Bluetooth was intermittent and its patcher appeared in a panic. |
 | Sleep and wake | HDMI sometimes failed to regain signal after display-only sleep. Wake failures also occurred with AppleIGC disabled. Display-only wake over DisplayPort succeeded after more than two minutes. A subsequent system-sleep test reached a logged wake but the screen stayed black and required a manual reboot. Automatic system sleep remains disabled. |
-| Audio | Playback and input remain unverified. |
+| Audio | Realtek ALC269 headphones output works with VoodooHDA 3.7.1 alpha. Two microphone inputs are detected, with recording still unverified. |
 
 See the [test notes](docs/test-notes.md) for graphics settings, the USB boot investigation, and recovery steps.
 
