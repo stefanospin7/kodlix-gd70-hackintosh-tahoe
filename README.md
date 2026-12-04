@@ -1,6 +1,6 @@
 # Kodlix GD70 Hackintosh · macOS Tahoe
 
-Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (25G332)** on a Kodlix GD70. The installer and desktop booted successfully, and the machine later booted from its internal NVMe without the installer USB. Graphics acceleration worked in an initial Metal compute test, but later GPU hangs and wake failures make this an experimental setup.
+Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (25G332)** on a Kodlix GD70. The installer and desktop booted successfully, and the machine later booted from its internal NVMe without the installer USB. An experimental WhateverXe build provides accelerated 4K DisplayPort output. GPU hangs and wake failures observed during earlier tests make this an experimental setup.
 
 ## Hardware and results
 
@@ -11,7 +11,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Storage | Booted Tahoe from the internal 1 TB Kingston NVMe using its EFI system partition |
 | USB | Intel XHCI `8086:51ED`. Keyboard and mouse worked after updating the USB map. Physical USB 2 and SuperSpeed port coverage is still incomplete. |
 | Graphics | Intel UHD Alder Lake-P GT1 `8086:46A3` rev. 0C. Metal 2 and a successful compute test with WhateverXe 0.8.7 and Graphics 0.4.6. A later compute test hung, and macOS logged a GPU reset. |
-| Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. DisplayPort later displayed 3840 × 2160 with zero Metal devices in that session. Refresh rate and wake remain unverified. |
+| Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. A patched WhateverXe 0.8.7 enabled DisplayPort at 3840 × 2160 / 60 Hz with Metal 2 and a successful GPU compute test. Long-term stability and wake remain under investigation. |
 | Ethernet | Intel I226-V `8086:125C` rev. 04. AppleIGC 1.8.1 appeared in a wake panic and was disabled for follow-up testing. |
 | Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
 | Bluetooth | MT7921 internal USB `0e8d:7961` on HS06. The controller returned after a cold power cycle, but enumeration was intermittent and AirportMtkBtPatcher 2.4.2 appeared in a later panic. Stable pairing and use remain unverified. |
@@ -22,7 +22,7 @@ See the [test notes](docs/test-notes.md) for graphics settings, the USB boot inv
 
 ## Installer EFI
 
-The [EFI directory](EFI/) contains the original installer configuration. It provides the baseline for reproducing the installer boot. The later desktop experiments are documented in the test notes.
+The [EFI directory](EFI/) contains the original installer configuration. It provides the baseline for reproducing the installer boot. The later desktop experiments are documented in the test notes. The [experimental DisplayPort driver](Experimental/WhateverXe.kext) and its [source patch](whateverxe-combo-dp.patch) are separate from this installer EFI.
 
 1. Prepare a USB drive with the full Tahoe installer. Verify the USB's EFI system partition and copy the `EFI` directory to it.
 2. To reproduce the first successful installer test, copy `EFI/OC/config-senza-ethernet.plist` over `EFI/OC/config.plist` **on the USB**. The repository's default `config.plist` enables AppleIGC 1.8.1 with `e1000=0`. Use the no-Ethernet variant as the baseline given the wake panic.

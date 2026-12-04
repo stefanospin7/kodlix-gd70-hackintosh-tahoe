@@ -23,11 +23,22 @@ Keep the recovery USB and prepare a system rollback before installing the Graphi
 ## HDMI color and wake
 
 - An ARZOPA external monitor showed abnormal colors over HDMI. A display-specific EDID override advertising 1080p/60, RGB and SDR restored normal colors after a restart.
-- The Samsung LU28R55 exposed 3840 × 2160 at 30 Hz over HDMI and showed poor image quality. A 4K RGB/SDR override did not resolve it. The working fallback was a model-specific 1080p/60 RGB/SDR override. Test DisplayPort with the HDMI override temporarily removed so the display can advertise its normal modes.
+- The Samsung LU28R55 exposed 3840 × 2160 at 30 Hz over HDMI and showed poor image quality. A 4K RGB/SDR override did not resolve it. The working fallback was a model-specific 1080p/60 RGB/SDR override. The subsequent DisplayPort test reported a 4K/60 mode.
 - HDMI resumed after roughly 3 seconds of display-only sleep. After roughly 79 seconds it stayed at “No signal,” even though macOS logged the display waking and the machine had not entered system sleep. DisplayPort wake behavior is still unverified.
 - During diagnosis, both automatic display sleep and system sleep were disabled. This avoided triggering those paths during normal use and did not establish reliable wake behavior.
 
-On December 4, the monitor was connected over DisplayPort and macOS reported 3840 × 2160. CoreGraphics did not supply a refresh rate for the active mode. WhateverXe 0.8.7 was loaded, but the system reported 31 MB of VRAM and Metal enumerated zero devices. This confirms 4K video output for that session. DisplayPort refresh rate, hardware acceleration and wake still need validation.
+On December 4, an experimental WhateverXe build brought the Samsung LU28R55 up over DisplayPort at 3840 × 2160 and 60 Hz. macOS reported Metal 2 and 1536 MB dynamic VRAM. A small Metal compute kernel completed and returned the expected values. This result is one successful boot and compute test. Sustained workloads and sleep/wake need further testing.
+
+## Experimental DisplayPort driver
+
+With upstream WhateverXe 0.8.7, booting with only DisplayPort produced firmware video but no Metal device. The GD70 VBT describes the fixed external DisplayPort on Combo B, while that release does not admit external Combo DisplayPort on this graphics family. Our opt-in patch admits the board's VBT and GPU identity, and routes Combo lane-mask and PHY-gating calls through the corresponding native handlers. The first experimental build initialized Metal but failed to present the display after login. The corrected build displayed the desktop and passed the compute test.
+
+The [patched kext](../Experimental/WhateverXe.kext) is the binary tested on this GD70. Its executable SHA-256 is `405e8cfa3b6229be4b198175c6beb3e3a0b24d1163d9afbfa0b0af5c8645c368`. The [source patch](../whateverxe-combo-dp.patch) applies to [WhateverXe 0.8.7 commit 9092eb48c4865df1136d5f472339ae5c8c735e5c](https://github.com/b00t0x/WhateverXe/tree/9092eb48c4865df1136d5f472339ae5c8c735e5c). The build used Lilu 1.7.2 development files, MacKernelSDK commit `3f750085caa17ec3a7880f11c11bf4f48cd6a164`, Xcode 26.6 and `python3 tools/build.py --release`. The included modifications are opt-in and experimental.
+
+To reproduce the test, start with a working Tahoe installation and a verified recovery EFI. Back up the entire working EFI, then replace `EFI/OC/Kexts/WhateverXe.kext` in a test EFI with the experimental kext and append `-wex-kodlix-combodp` to the existing OpenCore `boot-args`. Keep Lilu, AMFIAnchor and its injector, the separately installed WhateverXe Graphics package, and the existing compatible graphics settings. Verify the plist with the matching OpenCore `ocvalidate`, then boot with only the DisplayPort display connected. The repository's installer EFI predates these desktop graphics changes.
+
+The original EFI and boot arguments restore the earlier configuration. The patch also includes CPU tests for the VBT route, opt-in selection and Combo port delegation. Seven targeted tests passed. These checks do not establish full driver correctness or cover all sleep and display modes. [Upstream WhateverXe license](../Experimental/WhateverXe-LICENSE.txt)
+
 
 ## Networking and Bluetooth
 

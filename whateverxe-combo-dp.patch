@@ -1,0 +1,267 @@
+diff --git a/WhateverXe/kern_display13_fb_topology.hpp b/WhateverXe/kern_display13_fb_topology.hpp
+index d005c9b..ca45d31 100644
+--- a/WhateverXe/kern_display13_fb_topology.hpp
++++ b/WhateverXe/kern_display13_fb_topology.hpp
+@@ -15,12 +15,12 @@ inline bool selectedWiring(const Display13OutputWiring &w) {
+ inline bool adlnWiring(const Display13OutputWiring &w) {return selectedWiring(w) && !(w.selected()&~3U);}
+ // DP topology is composable, but runtime admission stays closed until its
+ // complete signal/training/bootstrap operation contract is installed.
+-inline bool supportedWiring(const Display13OutputWiring &w,bool fixedTC=false,bool dsiAdoption=false) {
++inline bool supportedWiring(const Display13OutputWiring &w,bool fixedTC=false,bool dsiAdoption=false,bool comboDP=false) {
+     // Fixed HDMI is composable across the physical Combo A/B and TC1..4.
+     // TC provider capability, legacy mode and clock hooks are checked separately.
+     // DSI requires explicit GOP adoption selection. Native start separately
+     // checks its mode, writer, probe, cache and disposal hooks.
+-    return (!w.dsi || dsiAdoption) && !(w.dp&~0x78U) && w.described() && !(w.selected()&~(fixedTC ? Display13OutputWiring::Physical : 3U));
++    return (!w.dsi || dsiAdoption) && !(w.dp&~(comboDP ? 0x7BU : 0x78U)) && w.described() && !(w.selected()&~(fixedTC ? Display13OutputWiring::Physical : 3U));
+ }
+ // A TC route uses the same validated handoff regardless of the GT family.
+ // Keep the established Combo-only ADL-N startup ordering unchanged.
+diff --git a/WhateverXe/kern_display13_firmware.hpp b/WhateverXe/kern_display13_firmware.hpp
+index 850d118..ba85fd3 100644
+--- a/WhateverXe/kern_display13_firmware.hpp
++++ b/WhateverXe/kern_display13_firmware.hpp
+@@ -20,6 +20,17 @@ namespace XELP { namespace VBT {
+         }
+         return w;
+     }
++    // Experimental fixed external Combo B route on the Kodlix GD70.
++    inline uint32_t kodlixComboDP(const Ports &ports,uint32_t hdmi) {
++        const auto &p=ports.port[1];
++        if(!ports.valid() || ports.unmapped || !(ports.present&2) || (hdmi&2) ||
++           p.type!=0x68c6 || p.dvo!=7 || p.aux!=0x10 || (p.flags&0x17) ||
++           (p.capabilities&3))return 0;
++        for(unsigned other=0;other<PortCount;++other)
++            if(other!=1 && (ports.present&(1U<<other)) &&
++               ports.port[other].dp() && ports.port[other].aux==p.aux)return 0;
++        return 2;
++    }
+     // Display13 VBT AUX F..I maps directly to TC1..4. DP-only USB-C records
+     // describe a possible DP-alt route, not a live connection or ownership.
+     inline Display13OutputWiring display13Fixed(const Ports &ports,uint32_t backend,Family family=Family::AlderLakeN) {
+diff --git a/WhateverXe/kern_xe.cpp b/WhateverXe/kern_xe.cpp
+index f3988c2..2044292 100644
+--- a/WhateverXe/kern_xe.cpp
++++ b/WhateverXe/kern_xe.cpp
+@@ -4068,6 +4068,14 @@ Display13OutputWiring XE::display13BoardWiring(IOService *provider) {
+         board=XELP::VBT::selectHDMI(true,wiring?wiring->getBytesNoCopy():nullptr,
+             wiring?wiring->getLength():0,firmwarePorts,3);
+     }
++    // Opt-in GD70 experiment. The live VBT must independently describe
++    // fixed Combo B DP, and the PCI identity must be the tested GPU.
++    auto gpu=OSDynamicCast(IOPCIDevice,provider);
++    if(checkKernelArgument("-wex-kodlix-combodp") && gpu &&
++       gpu->configRead32(0)==0x46a38086 && gpu->configRead8(8)==12 &&
++       board.valid && !board.panel && !board.dsi) {
++        board.dp |= XELP::VBT::kodlixComboDP(firmwarePorts,board.hdmi);
++    }
+     if(checkKernelArgument("-wex-dsi-adopt")) {
+         // The old HDMI experiment tears down the firmware DSI link. Never
+         // combine that handoff with adoption, or replace an existing A route.
+@@ -4106,7 +4114,7 @@ void XE::adlnBootstrap(IOPCIDevice *pci) {
+ 	// Bootstrap runs before framebuffer start loads its board policy. Native
+ 	// GOP qualification must already use that physical port, not assume B.
+     const auto board=display13BoardWiring(pci);adlnOutputWiring=board;
+-    if(displayRequested && !Display13FBTopology::supportedWiring(board,xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt"))) {
++    if(displayRequested && !Display13FBTopology::supportedWiring(board,xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt"),checkKernelArgument("-wex-kodlix-combodp"))) {
+         pci->setProperty("N97NativeRoutingUnavailable",true);return;
+     }
+     if(board.dsi && !prepareDSIFirmware(pci))return;
+@@ -4483,7 +4491,7 @@ bool XE::xelpBindProbe(void *controller) {
+         const bool dsi=adlnOutputWiring.dsi!=0;
+         if(!display13FBTopologyHooksReady || controller!=adlnTopologyController ||
+             (dsi && (!adlnOutputWiring.described() || !__atomic_load_n(&dsiResourcesReady,__ATOMIC_ACQUIRE))) ||
+-            !Display13FBTopology::supportedWiring(dsi?external:adlnOutputWiring,xeProfile.display==XELP::Display::XeLPD))return false;
++            !Display13FBTopology::supportedWiring(dsi?external:adlnOutputWiring,xeProfile.display==XELP::Display::XeLPD,false,checkKernelArgument("-wex-kodlix-combodp")))return false;
+         // Compat pins the physical records its ABI can represent. Runtime
+         // hook/connection checks belong to the port and never change that binding.
+         config.combo=(adlnOutputWiring.selected()&~adlnOutputWiring.dsi)&3;config.comboBackend=3;
+@@ -6889,7 +6897,7 @@ bool XE::processDisplay13FramebufferTopology(KernelPatcher &patcher,size_t index
+ bool XE::wrapAlderLakeNGetOSInformation(IOService *controller) {
+ 	auto s=callbackXE;
+ 	if(!s->display13FBTopologyHooksReady || !controller || controller->getMetaClass()->getClassSize()<0x1C20 ||
+-		!Display13FBTopology::supportedWiring(s->adlnOutputWiring,s->xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt")) || !checkKernelArgument("-disablegfxfirmware"))return false;
++		!Display13FBTopology::supportedWiring(s->adlnOutputWiring,s->xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt"),checkKernelArgument("-wex-kodlix-combodp")) || !checkKernelArgument("-disablegfxfirmware"))return false;
+ 	if(!FunctionCast(wrapAlderLakeNGetOSInformation,s->orgAlderLakeNGetOSInformation)(controller))return false;
+ 	auto platform=Display13FBMemory::field<void *>(controller,0xD40);
+ 	if(!Display13FBTopology::apply(s->adlnPlatform,sizeof(s->adlnPlatform),platform,s->adlnOutputWiring))return false;
+@@ -7220,7 +7228,7 @@ uint32_t XE::wrapDisplay13DPLightUp(void *controller,void *fb,void *path,const v
+ uint32_t XE::wrapDisplay13DPLaneMask(void *port) {
+     auto s=callbackXE;auto object=static_cast<OSObject *>(port);
+     auto config=object && object->getMetaClass()->getClassSize()>=0x580?Display13FBMemory::field<uint32_t *>(port,0x548):nullptr;
+-    if(!config || config[0]>=7 || !(s->adlnOutputWiring.dp&(1U<<config[0])))
++    if(!config || config[0]<3 || config[0]>=7 || !(s->adlnOutputWiring.dp&(1U<<config[0])))
+         return FunctionCast(wrapDisplay13DPLaneMask,s->orgDisplay13DPLaneMask)(port);
+     auto &c=display13FBPower;if(!c.lock)return 0;IOLockLock(c.lock);
+     const auto ddi=display13TCTarget(object);bool ok=false;
+@@ -7232,7 +7240,7 @@ uint32_t XE::wrapDisplay13DPLaneMask(void *port) {
+ void XE::wrapDisplay13DPPhyGating(void *port,bool gate) {
+     auto s=callbackXE;auto object=static_cast<OSObject *>(port);
+     auto config=object && object->getMetaClass()->getClassSize()>=0x580?Display13FBMemory::field<uint32_t *>(port,0x548):nullptr;
+-    if(!config || config[0]>=7 || !(s->adlnOutputWiring.dp&(1U<<config[0]))) {
++    if(!config || config[0]<3 || config[0]>=7 || !(s->adlnOutputWiring.dp&(1U<<config[0]))) {
+         FunctionCast(wrapDisplay13DPPhyGating,s->orgDisplay13DPPhyGating)(port,gate);return;
+     }
+     auto &c=display13FBPower;if(!c.lock)return;IOLockLock(c.lock);
+@@ -8812,7 +8820,7 @@ bool XE::wrapDisplay13FramebufferStart(IOService *that,IOService *provider) {
+ 	if(!pci)return false;
+     const auto board=s->display13BoardWiring(provider);
+     const auto &bootWiring=s->adlnOutputWiring;
+-    if(!Display13FBTopology::supportedWiring(board,s->xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt")) ||
++    if(!Display13FBTopology::supportedWiring(board,s->xeProfile.display==XELP::Display::XeLPD,checkKernelArgument("-wex-dsi-adopt"),checkKernelArgument("-wex-kodlix-combodp")) ||
+        board.hdmi!=bootWiring.hdmi || board.dp!=bootWiring.dp || board.typeC!=bootWiring.typeC ||
+        board.panel!=bootWiring.panel || board.dsi!=bootWiring.dsi || memcmp(board.ddc,bootWiring.ddc,sizeof(board.ddc)))return false;
+     if(board.dsi) {
+@@ -15201,7 +15209,10 @@ bool XE::display13PortReady(unsigned ddi,bool boot) const {
+   case Transport::EDP: port=Port::Panel;break;
+   case Transport::TMDS: port=ddi>=3 ? Port::TCTMDS : Port::TMDS;break;
+   case Transport::DP:
+-   if(ddi<3)return false; // Display13 external Combo DP is not admitted.
++   if(ddi<3) {
++    if(ddi!=1)return false;
++    port=Port::ComboDP;break;
++   }
+    port=(adlnOutputWiring.typeC&(1U<<ddi)) ? Port::DPAlt : Port::FixedDP;break;
+  }
+  const auto contract=C::display13Port(display13Available(),port,boot);
+diff --git a/WhateverXe/kern_xelp_display_contract.hpp b/WhateverXe/kern_xelp_display_contract.hpp
+index c52feff..2406b5a 100644
+--- a/WhateverXe/kern_xelp_display_contract.hpp
++++ b/WhateverXe/kern_xelp_display_contract.hpp
+@@ -109,7 +109,7 @@ struct DisplayContract {
+  static constexpr Mask DP13=SST13|AUX13|Training12|Framing;
+  static constexpr Mask Panel13=DP13|PanelPower|PanelTranscoder|PanelDepth|PanelTiming|PanelPWM;
+  static DisplayContract display13(Mask installed) {return {Backend13,installed};}
+- enum class Port13 {TMDS,Panel,DSI,TCTMDS,FixedDP,DPAlt};
++ enum class Port13 {TMDS,Panel,DSI,TCTMDS,FixedDP,DPAlt,ComboDP};
+  static DisplayContract display13Port(Mask installed,Port13 port,bool boot=false) {
+   Mask required=0;
+   switch(port) {
+@@ -118,6 +118,7 @@ struct DisplayContract {
+    case Port13::Panel: required=Panel13;break;
+    case Port13::TCTMDS: required=TCNative|Mode;break;
+    case Port13::FixedDP: required=TCNative|Mode|FixedDPProbe13|DP13;break;
++   case Port13::ComboDP: required=DP13;break;
+    case Port13::DPAlt: required=TCNative|HPD|DP13|(boot?DPAltBoot13:0);break;
+   }
+   return {required,installed};
+diff --git a/tests/adlp_fb_candidate.py b/tests/adlp_fb_candidate.py
+index 3cb2ee4..1260ac8 100644
+--- a/tests/adlp_fb_candidate.py
++++ b/tests/adlp_fb_candidate.py
+@@ -13,11 +13,12 @@ code=r'''
+ #include "kern_display13_firmware.hpp"
+ #include "kern_display13_fb_topology.hpp"
+ #include "kern_alderlake_s.hpp"
+-bool adopt=false,hdmiTrial=false;
+-bool checkKernelArgument(const char *s){return !strcmp(s,"-wex-dsi-adopt")?adopt:!strcmp(s,"-wex-dsi-hdmi-test")?hdmiTrial:false;}
++bool adopt=false,hdmiTrial=false,kodlixTrial=false;
++bool checkKernelArgument(const char *s){return !strcmp(s,"-wex-dsi-adopt")?adopt:!strcmp(s,"-wex-dsi-hdmi-test")?hdmiTrial:!strcmp(s,"-wex-kodlix-combodp")?kodlixTrial:false;}
+ struct OSData {void *data=nullptr;unsigned bytes=0;void *getBytesNoCopy(){return data;}unsigned getLength(){return bytes;}};
+ #define OSDynamicCast(T,p) static_cast<T *>(p)
+-struct IOService {OSData *property=nullptr;OSData *getProperty(const char *){return property;}};
++struct IOService {OSData *property=nullptr;uint32_t identity=0,revision=0;OSData *getProperty(const char *){return property;} uint32_t configRead32(unsigned){return identity;} uint8_t configRead8(unsigned){return revision;}};
++using IOPCIDevice=IOService;
+ struct IORegistryEntry {static IORegistryEntry *getRegistryRoot(){static IORegistryEntry r;return &r;}void setProperty(const char*,bool){}};
+ XELP::ProbeConfig seen;unsigned calls=0;
+ bool configure(void *c,const XELP::ProbeConfig *p){assert(c==(void*)1);seen=*p;++calls;return p->valid();}
+@@ -41,6 +42,22 @@ struct XE {
+ };
+ FUNCTIONS
+ int main(){
++ XE kodlix; IOService kodlixPCI;
++ kodlixPCI.identity=0x46a38086; kodlixPCI.revision=12;
++ kodlix.firmwarePorts.status=XELP::VBT::Status::Valid; kodlix.firmwarePorts.present=3;
++ kodlix.firmwarePorts.port[0]={0x60d2,0,1,0,0xc0,0};
++ kodlix.firmwarePorts.port[1]={0x68c6,7,2,0x10,0xc0,0};
++ assert(kodlix.display13BoardWiring(&kodlixPCI).dp==0);
++ kodlixTrial=true;
++ auto selected=kodlix.display13BoardWiring(&kodlixPCI);
++ assert(selected.dp==2 && selected.hdmi==1);
++ assert(!Display13FBTopology::supportedWiring(selected,true));
++ assert(Display13FBTopology::supportedWiring(selected,true,false,true));
++ assert(Display13FBTopology::bootDDI(selected,0x92010106,true)==1);
++ kodlix.adlnOutputWiring=selected; assert(kodlix.xelpBindProbe((void*)1));
++ kodlixPCI.identity=0x46a68086; assert(kodlix.display13BoardWiring(&kodlixPCI).dp==0);
++ kodlixPCI.identity=0x46a38086; kodlix.firmwarePorts.port[1].aux=0x40;
++ assert(kodlix.display13BoardWiring(&kodlixPCI).dp==0); kodlixTrial=false;
+  XE dsi;dsi.adlnOutputWiring.valid=true;dsi.adlnOutputWiring.dsi=1;
+  dsi.adlnOutputWiring.hdmi=2;dsi.adlnOutputWiring.ddc[1]=2;
+  assert(!dsi.xelpBindProbe((void*)1));dsi.dsiResourcesReady=true;
+diff --git a/tests/compat_producer_fixture.cpp b/tests/compat_producer_fixture.cpp
+index 7765a38..b08fc3a 100644
+--- a/tests/compat_producer_fixture.cpp
++++ b/tests/compat_producer_fixture.cpp
+@@ -27,6 +27,7 @@ struct ProbeRegistry {
+ #define IORegistryEntry ProbeRegistry
+ #define FunctionCast(wrapper,fn) fn
+ namespace Display13FBMemory {using ::field;}
++static bool checkKernelArgument(const char *) {return false;}
+ static bool display13Offline=false;
+ static unsigned nativeProbes=0,providerProbes=0,longPulses=0,shortPulses=0;
+ static uint32_t providerProbe(void *port){++providerProbes;return tglProbePort(port);}
+diff --git a/tests/display13_tc_disconnect.py b/tests/display13_tc_disconnect.py
+index 7abcc20..c44c0ff 100644
+--- a/tests/display13_tc_disconnect.py
++++ b/tests/display13_tc_disconnect.py
+@@ -5,6 +5,7 @@ import re,subprocess,tempfile
+ r=Path(__file__).resolve().parents[1];s=(r/'WhateverXe/kern_xe.cpp').read_text()
+ a=s.index('struct Display13FBTCIO :');b=s.index('// Only used after native object/BAR binding',a)
+ code=(r/'tests/display13_tc_disconnect_fixture.cpp').read_text().replace('// PRODUCTION_IO',s[a:b]).replace('// PRODUCTION_GATE',re.search(r'void XE::wrapDisplay13DPPhyGating\(.*?\n\}',s,re.S).group())
++code=code.replace('// PRODUCTION_LANE',re.search(r'uint32_t XE::wrapDisplay13DPLaneMask\(.*?\n\}',s,re.S).group())
+ code=code.replace('// PRODUCTION_DRAIN',re.search(r'void XE::drainDisplay13TCMode\(.*?\n\}',s,re.S).group())
+ release=s[s.index('uint32_t XE::releaseDisplay13Path('):s.index('void XE::wrapAlderLakeNFreePath(')]
+ assert release.index('orgAlderLakeNFreePath)(fb,path)') < release.index('if(removed)drainDisplay13TCMode(binding.ddi);')
+diff --git a/tests/display13_tc_disconnect_fixture.cpp b/tests/display13_tc_disconnect_fixture.cpp
+index 391e4e8..2302ca6 100644
+--- a/tests/display13_tc_disconnect_fixture.cpp
++++ b/tests/display13_tc_disconnect_fixture.cpp
+@@ -45,14 +45,19 @@ bool locked=false;void IOLockLock(void*){assert(!locked);locked=true;}void IOLoc
+ void adlnFault(bool&fault,unsigned){fault=true;}
+ #define FunctionCast(f,p) reinterpret_cast<decltype(&f)>(p)
+ struct XE {
+- Display13OutputWiring adlnOutputWiring;uintptr_t orgDisplay13DPPhyGating=0;
++ Display13OutputWiring adlnOutputWiring;uintptr_t orgDisplay13DPPhyGating=0,orgDisplay13DPLaneMask=0;
+  uintptr_t adlnWorkLoopInGate=reinterpret_cast<uintptr_t>(workLoopInGate);
+  static unsigned display13TCTarget(OSObject*p){return Display13FBMemory::field<unsigned>(p,0x120);}
+  static void wrapDisplay13DPPhyGating(void*,bool);
++ static uint32_t wrapDisplay13DPLaneMask(void*);
+  static unsigned wrapDisplay13TCMode(OSObject*,unsigned);
+  static void drainDisplay13TCMode(unsigned);
+ } instance,*callbackXE=&instance;
++static unsigned comboLane(void*){return 0xf;}
++static unsigned comboGateCalls=0;
++static void comboGate(void*,bool){++comboGateCalls;}
+ // PRODUCTION_GATE
++// PRODUCTION_LANE
+ struct Transport : Display13FBTCIO {
+  using Display13FBTCIO::Display13FBTCIO;
+  using Display13FBTCIO::powerHeld;using Display13FBTCIO::quiescent;
+@@ -72,6 +77,15 @@ unsigned XE::wrapDisplay13TCMode(OSObject*p,unsigned wanted){
+ // PRODUCTION_DRAIN
+ template<class T>void put(void*p,unsigned at,T value){memcpy(static_cast<uint8_t*>(p)+at,&value,sizeof(value));}
+ int main(){
++ {
++  OSObject combo; unsigned config[6]={1}; put(combo.bytes,0x548,config);
++  instance.adlnOutputWiring.dp=2;
++  instance.orgDisplay13DPPhyGating=reinterpret_cast<uintptr_t>(comboGate);
++  instance.orgDisplay13DPLaneMask=reinterpret_cast<uintptr_t>(comboLane);
++  assert(XE::wrapDisplay13DPLaneMask(&combo)==0xf);
++  XE::wrapDisplay13DPPhyGating(&combo,true);
++  assert(comboGateCalls==1 && !display13FBPower.clockFaulted);
++ }
+  for(unsigned d=3;d<=6;++d)for(unsigned gone:{0U,4U,0x2dU,UINT32_MAX})for(bool cleanup:{false,true}){
+   display13FBPower.~Context();new(&display13FBPower)Context;auto &c=display13FBPower;MMIO map;c.map=&map;
+   Port p;assert(Port::resolve(d,p));OSObject port;c.tcObject[p.tc]=&port;
+diff --git a/tests/fixtures/boot_argument_names.json b/tests/fixtures/boot_argument_names.json
+index 7209f72..b05dd9c 100644
+--- a/tests/fixtures/boot_argument_names.json
++++ b/tests/fixtures/boot_argument_names.json
+@@ -150,5 +150,6 @@
+   "-wex-display13-offline": [],
+   "-wex-dsi-hdmi-test": [],
+   "-wex-dsi-power-test": [],
+-  "-wex-no-edp": []
++  "-wex-no-edp": [],
++  "-wex-kodlix-combodp": []
+ }
