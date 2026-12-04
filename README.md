@@ -14,7 +14,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Displays | HDMI worked at 1080p/60 with monitor-specific EDID overrides. Samsung LU28R55 reached 4K/30, with poor image quality reported. A patched WhateverXe 0.8.7 enabled DisplayPort at 3840 × 2160 / 60 Hz with Metal 2 and a successful GPU compute test. Display wake worked once after more than two minutes off. Long-term stability and system sleep remain under investigation. |
 | Ethernet | Intel I226-V `8086:125C` rev. 04. AppleIGC 1.8.1 appeared in a wake panic and was disabled for follow-up testing. |
 | Wi-Fi | MediaTek MT7921 `14c3:7961`. AirportMtkWlan 2.4.2 provided the active default route over Wi-Fi. |
-| Bluetooth | MT7921 internal USB `0e8d:7961` on HS06. The controller returned after a cold power cycle, but enumeration was intermittent and AirportMtkBtPatcher 2.4.2 appeared in a later panic. Stable pairing and use remain unverified. |
+| Bluetooth | TP-Link UB500 `2357:0604` with RTLBluetoothFirmware and BlueToolFixup. Firmware upload and an active Bluetooth connection were verified. The internal MT7921 Bluetooth was intermittent and its patcher appeared in a panic. |
 | Sleep and wake | HDMI sometimes failed to regain signal after display-only sleep. Wake failures also occurred with AppleIGC disabled. Display-only wake over DisplayPort succeeded after more than two minutes. A subsequent system-sleep test reached a logged wake but the screen stayed black and required a manual reboot. Automatic system sleep remains disabled. |
 | Audio | Playback and input remain unverified. |
 

@@ -45,3 +45,11 @@ The original EFI and boot arguments restore the earlier configuration. The patch
 The [AirportMtkWlan 2.4.2](https://github.com/Arxusion/AirportMtkWlan/releases/tag/v2.4.2) Wi-Fi driver provided working connectivity on the stock MediaTek MT7921. Wi-Fi was the default interface when AppleIGC 1.8.1 was disabled to investigate a wake panic. A later hang still occurred without AppleIGC.
 
 The Bluetooth device intermittently disappeared from the internal USB bus. A full power-off restored enumeration and the firmware version became visible again. A later kernel panic listed `AirportMtkBtPatcher 2.4.2` in the backtrace. For a Wi-Fi-only test, use the upstream Wi-Fi-only package or disable the Bluetooth-specific MediaTek kext entries in a test EFI. Keep the two changes independently reversible so wake, wireless and GPU failures can be diagnosed separately.
+
+## External Bluetooth adapter
+
+The internal MediaTek Bluetooth controller intermittently disappeared from USB, and a panic included AirportMtkBtPatcher 2.4.2. A TP-Link UB500 with USB ID `2357:0604` was subsequently tested with [RTLBluetoothFirmware v1.0.0](https://github.com/bennetzakaria/RTLBluetoothFirmware/releases/tag/v1.0.0) and [BlueToolFixup 2.7.2](https://github.com/acidanthera/BrcmPatchRAM/releases/tag/2.7.2). The kext reports version 1.2.0. macOS reported the USB controller as `THIRD_PARTY_DONGLE`, with firmware loaded and a Magic Trackpad connected. Further pairing and long-term stability remain to be tested.
+
+In the working configuration, Lilu loads before BlueToolFixup and RTLBluetoothFirmware. AirportMtkBtFw and AirportMtkBtPatcher are disabled, while AirportMtkWlan stays enabled for Wi-Fi. The Bluetooth dongle is connected to a mapped USB 2 port.
+
+The `MacBookPro16,2` SMBIOS initially selected UART and Bluetooth repeatedly restarted. Keeping `bt-transport-override=0` in OpenCore boot arguments selected USB. Following the BlueToolFixup NVRAM guidance, `bluetoothExternalDongleFailed` is set to Data `00` and `bluetoothInternalControllerInfo` to 14 zero bytes under the Apple boot GUID, with the old values cleared via OpenCore NVRAM Delete before Add. The MediaTek-specific `bt_pcie_srs=1` argument was removed. Back up your EFI before changing Bluetooth configuration. [BlueToolFixup NVRAM guidance](https://github.com/acidanthera/BrcmPatchRAM#bluetoolfixupkext)
