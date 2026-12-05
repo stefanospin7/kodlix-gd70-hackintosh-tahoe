@@ -24,6 +24,34 @@ The benchmark above ran with an experimental `SMCProcessor` build that enabled V
 
 Use stock SMCProcessor when reproducing this setup. If you previously installed the experimental sensor build, back up your EFI and restore the stock executable from the matching VirtualSMC release in `EFI/OC/Kexts/SMCProcessor.kext/Contents/MacOS/SMCProcessor`. After reboot, use `kmutil showloaded | grep SMCProcessor` to check the loaded build and `sysctl debug.hybridpm.enabled` to confirm that HybridPM still reports `1`.
 
+## BIOS power limits
+
+These runs were recorded on December 5, 2026, using Geekbench 7.1.0 AVX2 on macOS Tahoe 26.7.2. The GD70 used its 90 W power adapter (19 V, 4.73 A). OpenCore 1.0.8, HybridPM 0.1.7, and the CPUFriend iMac20,1 frequency vectors were held constant. The sweep changed BIOS power limits with the existing EFI and CPU frequency settings. Percentage changes are relative to the [45 W / 45 W run](https://browser.geekbench.com/v7/cpu/1030301).
+
+| PL1 | PL2 | Single-core | Multi-core | Single-core change | Multi-core change |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 45 W | 45 W | 2,085 | 8,645 | — | — |
+| 50 W | 55 W | 1,953 | 9,365 | -6.33% | +8.33% |
+| 55 W | 60 W | 1,978 | 9,500 | -5.13% | +9.89% |
+| 55 W | 60 W | 1,978 | 9,496 | -5.13% | +9.84% |
+| 60 W | 75 W | 1,989 | 9,541 | -4.60% | +10.36% |
+
+The selected **55 W PL1 / 60 W PL2** profile averaged **1,978 single-core and 9,498 multi-core** over two runs. Multi-core was **9.87% higher** than at 45 W / 45 W and reached **99.55%** of the best observed result. The 60 W / 75 W run was 43 points faster in multi-core, a 0.45% gain over the selected profile. We kept 55 W / 60 W for the larger power budget remaining for the rest of the system.
+
+### Selected BIOS settings
+
+Open **Advanced → Power & Performance** in the GD70 BIOS. The four power fields below show their displayed values in milliwatts. The TCC activation offset was kept at its original value.
+
+| BIOS setting | Original | Selected |
+| --- | ---: | ---: |
+| Platform PL1 Power | `45000` | `55000` |
+| Platform PL2 Power | `45000` | `60000` |
+| Power Limit 1 | `45000` | `55000` |
+| Power Limit 2 | `45000` | `60000` |
+| TCC Activation Offset | `9` | `9` |
+
+The selected profile scored 5.13% lower in single-core than the one baseline run. Repeat both profiles under the same conditions to determine whether that difference is reproducible. Sustained temperatures, system power draw, and long-duration stability at 55 W / 60 W remain unverified.
+
 ## Reproduce the OpenCore changes
 
 Apply these changes to a working **desktop** EFI on a test USB first. Keep a bootable backup and validate the edited plist with the `ocvalidate` from your OpenCore release.
