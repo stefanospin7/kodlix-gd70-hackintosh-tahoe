@@ -7,7 +7,7 @@ Test results and OpenCore 1.0.8 configuration for running **macOS Tahoe 26.7.2 (
 | Component | Hardware and observed result |
 | --- | --- |
 | Mini PC | Kodlix GD70, Shenzhen Meigao AHBTB board, AMI 1.03 firmware |
-| CPU | Intel Core i7-12650H, 6 P-cores and 4 E-cores |
+| CPU | Intel Core i7-12650H, 6 P-cores, 4 E-cores and 16 threads. HybridPM brought the tested macOS workload to 94% of the Linux single-thread result and 96% of the 16-thread result. See the [CPU tuning notes](docs/cpu-tuning.md). |
 | Storage | Booted Tahoe from the internal 1 TB Kingston NVMe using its EFI system partition |
 | USB | Intel XHCI `8086:51ED`. Keyboard and mouse worked after updating the USB map. Physical USB 2 and SuperSpeed port coverage is still incomplete. |
 | Graphics | Intel UHD Alder Lake-P GT1 `8086:46A3` rev. 0C. Metal 2 and a successful compute test with WhateverXe 0.8.7 and Graphics 0.4.6. A later compute test hung, and macOS logged a GPU reset. |
