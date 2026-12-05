@@ -18,6 +18,12 @@ Adding HybridPM improved the two measured results by 56.2% and 34.0%, respective
 
 With HybridPM, `hpmstat` recorded a busy P-core reaching 4.69 GHz during the single-thread test. Under 16-worker load, the median clocks across busy logical CPUs were 3.26 GHz on P-cores and 2.58 GHz on E-cores. The workers used 99.6% of the available CPU time during that run. Median package power under 16-worker load was 42.6 W in `hpmstat`. In `powermetrics`, the comparable before/after package medians were 42.25 W and 42.47 W. The peak reported CPU temperature was 57 °C, with nominal thermal pressure. HybridPM reported 45 W for both PL1 and PL2.
 
+## Stock CPU sensor
+
+The benchmark above ran with an experimental `SMCProcessor` build that enabled VirtualSMC temperature readings on Alder Lake-H. Intermittent slowdowns were later reported. We restored the stock SMCProcessor 1.3.8 executable on the internal EFI as a troubleshooting step. HybridPM, the CPUFriend profile, and `ctrsmt=off` stayed enabled in the OpenCore configuration. The effect of the rollback on the intermittent slowdowns and benchmark results is still unverified.
+
+Use stock SMCProcessor when reproducing this setup. If you previously installed the experimental sensor build, back up your EFI and restore the stock executable from the matching VirtualSMC release in `EFI/OC/Kexts/SMCProcessor.kext/Contents/MacOS/SMCProcessor`. After reboot, use `kmutil showloaded | grep SMCProcessor` to check the loaded build and `sysctl debug.hybridpm.enabled` to confirm that HybridPM still reports `1`. HybridPM's `hpmstat` can read CPU temperatures on demand.
+
 ## Reproduce the OpenCore changes
 
 Apply these changes to a working **desktop** EFI on a test USB first. Keep a bootable backup and validate the edited plist with the `ocvalidate` from your OpenCore release.
